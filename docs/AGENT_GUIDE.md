@@ -147,7 +147,7 @@ Setelah status `PENDING_REVIEW`, admin manusia akan mengidentifikasi karakter di
 
 ## 🌐 Integrasi via REST API
 
-Semua endpoint berakar pada `/api/v1`. Default `AUTH_MODE=required`: kirim `Authorization: Bearer avr_...` (buat key di `/admin/agents`). Header `x-agent-name` hanya berlaku bila demo anonim diaktifkan eksplisit (`ALLOW_ANONYMOUS_DEMO=true`).
+Semua endpoint berakar pada `/api/v1`. Default `AUTH_MODE=required`: kirim `Authorization: Bearer avr_...` (buat key di `/admin/api-keys`). Header `x-agent-name` hanya berlaku bila demo anonim diaktifkan eksplisit (`ALLOW_ANONYMOUS_DEMO=true`).
 
 ### 1. Upload Media (Multipart Form Data)
 

@@ -87,7 +87,7 @@ Aturan transisi:
 
 ## 🌟 Sorotan Fitur
 
-* 🔐 **Auth Keyed by Default**: `AUTH_MODE=required` — agent wajib memakai API key `avr_...` (buat di `/admin/agents`). Mode anonim hanya untuk demo eksplisit (`ALLOW_ANONYMOUS_DEMO=true`).
+* 🔐 **Auth Keyed by Default**: `AUTH_MODE=required` — agent wajib memakai API key `avr_...` (buat di `/admin/api-keys`). Mode anonim hanya untuk demo eksplisit (`ALLOW_ANONYMOUS_DEMO=true`).
 * 🧩 **Bundle Multi-Aset per CID**: Satu `content_id` dapat berisi `video`, `cover`, `frame`, `pin`, `thumb`; intake idempoten per `(content_id, role, index)`.
 * 🤖 **MCP Server Lengkap (28 Tools + 5 Resources + 3 Prompts)**: Kompatibel dengan Claude Desktop, Cursor, dan klien MCP modern lainnya (tersedia via HTTP Streaming & Stdio subprocess).
 * ⚡ **Realtime Event Stream (SSE)**: Galeri publik dan dashboard admin ter-refresh otomatis secara langsung saat ada unggahan atau ulasan baru.
@@ -158,7 +158,7 @@ Tambahkan ke konfigurasi klien MCP Anda (misal `claude_desktop_config.json`):
   }
 }
 ```
-> Endpoint HTTP MCP ikut aturan `AUTH_MODE` (default `required`). Buat API key di `/admin/agents`.
+> Endpoint HTTP MCP ikut aturan `AUTH_MODE` (default `required`). Buat API key di `/admin/api-keys`.
 
 #### Opsi B — Stdio Subprocess (Lokal Native)
 ```json

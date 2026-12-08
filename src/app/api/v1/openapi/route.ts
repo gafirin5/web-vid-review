@@ -109,7 +109,7 @@ export async function GET() {
         AgentApiKey: {
           type: "http",
           scheme: "bearer",
-          description: "API key agent (format avr_...). Buat via /admin/agents atau CLI npm run agent:create.",
+          description: "API key agent (format avr_...). Buat via /admin/api-keys (mudah) atau CLI npm run agent:create.",
         },
       },
       schemas: { Media: mediaSchema },
