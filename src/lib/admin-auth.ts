@@ -72,9 +72,12 @@ export async function requireAdminApi(request?: Request): Promise<Response | nul
       );
     }
 
-    // Proteksi CSRF sederhana: Origin (bila ada) harus sama dengan Host.
+    // Proteksi CSRF sederhana: Origin (bila ada) harus sama dengan host eksternal
+    // yang efektif. Reverse proxy (mis. port proxy instabox) meneruskan Host asli
+    // backend (127.0.0.1:3000) tetapi menaruh host publik di X-Forwarded-Host.
     const origin = request.headers.get("origin");
-    const host = request.headers.get("host");
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || request.headers.get("host");
     if (origin && host) {
       try {
         if (new URL(origin).host !== host) {
