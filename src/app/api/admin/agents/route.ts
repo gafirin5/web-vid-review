@@ -13,9 +13,9 @@ export async function POST(request: NextRequest) {
   if (unauthorized) return unauthorized;
 
   const body = await request.json().catch(() => ({}));
-  const name = String(body?.name ?? "").trim();
-  const provider = String(body?.provider ?? "unknown").trim();
-  if (!name) return jsonError("'name' is required");
+  const name = String(body?.name ?? "").trim().slice(0, 80);
+  const provider = String(body?.provider ?? "unknown").trim().slice(0, 60) || "unknown";
+  if (!name) return jsonError("Nama key wajib diisi");
 
   const exists = await db.prisma.agent.findUnique({ where: { name } });
   if (exists) return jsonError("Nama agent sudah dipakai", 409);
@@ -38,7 +38,14 @@ export async function GET() {
 
   const agents = await db.prisma.agent.findMany({
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { media: true, reviews: true } } },
+    select: {
+      id: true,
+      name: true,
+      modelProvider: true,
+      active: true,
+      createdAt: true,
+      _count: { select: { media: true, reviews: true } },
+    },
   });
   return jsonOk(agents);
 }

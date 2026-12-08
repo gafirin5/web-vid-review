@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import { Archive, Ban, BookOpen, Bot, Clapperboard, ClipboardList, DatabaseBackup, HardDrive, LayoutDashboard, LineChart, LogOut, Settings } from "lucide-react";
+import { Archive, Ban, BookOpen, Bot, Clapperboard, ClipboardList, DatabaseBackup, HardDrive, KeyRound, LayoutDashboard, LineChart, LogOut, Settings } from "lucide-react";
 import { isAdminRequest } from "@/lib/admin-auth";
 import { logoutAction } from "../actions";
 import NotificationCenter from "./NotificationCenter";
@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/api-keys", label: "API Keys", icon: KeyRound },
   { href: "/admin/review", label: "Review", icon: ClipboardList },
   { href: "/admin/media", label: "Media", icon: Clapperboard },
   { href: "/admin/agents", label: "AI Agents", icon: Bot },

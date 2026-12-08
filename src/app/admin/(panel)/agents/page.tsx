@@ -102,6 +102,14 @@ export default function AdminAgentsPage() {
       <p className="mt-1 text-sm text-zinc-500">
         Registry agent + API key untuk autentikasi MCP & REST upload
       </p>
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-zinc-500">
+        <KeyRound className="size-3.5 text-violet-400" /> Butuh API key cepat? Buat cukup dengan
+        satu nama di{" "}
+        <a href="/admin/api-keys" className="text-violet-400 hover:text-violet-300">
+          halaman API Keys
+        </a>
+        .
+      </p>
 
       {/* API key reveal */}
       {apiKey && (
