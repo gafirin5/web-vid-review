@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
   // Akses online lewat Cloudflare Tunnel (quick tunnel: *.trycloudflare.com)
   allowedDevOrigins: ["*.trycloudflare.com"],
   experimental: {
+    agentUpgrade: "security",
     serverActions: {
       allowedOrigins: ["*.trycloudflare.com"],
     },
