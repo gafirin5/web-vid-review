@@ -1,5 +1,4 @@
 import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
 import { jsonError } from "@/lib/http";
 import { limitByIp } from "@/lib/rate-limit";
 import { ensureWebVersion } from "@/services/transcode";
@@ -32,14 +31,21 @@ export async function GET(
 
   try {
     const result = await ensureWebVersion(id);
-    const url = `/api/files/${result.previewPath}`;
-    if (result.previewPath.endsWith(".mp4") && result.transcoded) {
-      return NextResponse.redirect(new URL(url, request.url), {
-        status: 302,
-        headers: { "x-web-version": result.generated ? "generated" : "cached" },
-      });
-    }
-    return NextResponse.redirect(new URL(url, request.url), { status: 302 });
+    // WAJIB relatif: di balik tunnel/proxy, request.url berisi host internal
+    // (mis. http://localhost:3000) sehingga redirect absolut akan mengirim
+    // browser pengguna ke localhost miliknya sendiri.
+    const location = `/api/files/${result.previewPath}`;
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location,
+        "x-web-version": result.generated
+          ? "generated"
+          : result.transcoded
+            ? "cached"
+            : "original",
+      },
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     const status = message === "Media tidak ditemukan" ? 404 : 422;
