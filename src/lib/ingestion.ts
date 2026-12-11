@@ -14,7 +14,11 @@ import {
   processMedia,
 } from "@/lib/media";
 
-export const MAX_UPLOAD_BYTES = 500 * 1024 * 1024; // 500 MB
+/**
+ * Batas ukuran upload per file. 0 (atau negatif) = tanpa batas.
+ * Diatur lewat env MAX_UPLOAD_BYTES (bytes).
+ */
+export const MAX_UPLOAD_BYTES = Number(process.env.MAX_UPLOAD_BYTES ?? 0) || 0;
 
 export interface IngestInput {
   buffer?: Buffer;
@@ -84,12 +88,12 @@ async function downloadFromUrl(
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
   const lengthHeader = res.headers.get("content-length");
-  if (lengthHeader && parseInt(lengthHeader, 10) > maxBytes) {
+  if (maxBytes > 0 && lengthHeader && parseInt(lengthHeader, 10) > maxBytes) {
     throw new Error(`Remote file exceeds limit of ${maxBytes} bytes`);
   }
   const arrayBuf = await res.arrayBuffer();
   const buffer = Buffer.from(arrayBuf);
-  if (buffer.byteLength > maxBytes) {
+  if (maxBytes > 0 && buffer.byteLength > maxBytes) {
     throw new Error(`Remote file exceeds limit of ${maxBytes} bytes`);
   }
   const urlName = decodeURIComponent(path.basename(parsed.pathname)) || "download";
@@ -126,7 +130,7 @@ export async function ingestMedia(input: IngestInput): Promise<IngestResult> {
     const abs = path.resolve(input.sourcePath);
     const stat = await fs.stat(abs);
     if (!stat.isFile()) throw new Error("sourcePath is not a file");
-    if (stat.size > MAX_UPLOAD_BYTES) {
+    if (MAX_UPLOAD_BYTES > 0 && stat.size > MAX_UPLOAD_BYTES) {
       throw new Error(`File exceeds limit of ${MAX_UPLOAD_BYTES} bytes`);
     }
     buffer = await fs.readFile(abs);
@@ -136,7 +140,7 @@ export async function ingestMedia(input: IngestInput): Promise<IngestResult> {
   }
 
   if (buffer.byteLength === 0) throw new Error("Empty file");
-  if (buffer.byteLength > MAX_UPLOAD_BYTES) {
+  if (MAX_UPLOAD_BYTES > 0 && buffer.byteLength > MAX_UPLOAD_BYTES) {
     throw new Error(`File exceeds limit of ${MAX_UPLOAD_BYTES} bytes`);
   }
 

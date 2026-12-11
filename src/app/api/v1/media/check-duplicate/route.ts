@@ -5,6 +5,7 @@ import type { NextRequest } from "next/server";
 import { db } from "@/db/client";
 import { jsonError, jsonOk } from "@/lib/http";
 import { limitByIp } from "@/lib/rate-limit";
+import { MAX_UPLOAD_BYTES } from "@/lib/ingestion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,9 @@ export async function POST(request: NextRequest) {
       const abs = path.resolve(body.source_path);
       const stat = await fs.stat(abs);
       if (!stat.isFile()) return jsonError("source_path bukan file");
-      if (stat.size > 500 * 1024 * 1024) return jsonError("File terlalu besar");
+      if (MAX_UPLOAD_BYTES > 0 && stat.size > MAX_UPLOAD_BYTES) {
+        return jsonError("File terlalu besar");
+      }
       hash = sha256(await fs.readFile(abs));
     } catch {
       return jsonError("File tidak dapat dibaca");

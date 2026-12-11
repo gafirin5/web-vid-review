@@ -1,6 +1,7 @@
 import { jsonOk } from "@/lib/http";
 import { APP_CONFIG } from "@/lib/app-config";
 import { RATE_LIMITS } from "@/lib/rate-limit";
+import { MAX_UPLOAD_BYTES } from "@/lib/ingestion";
 import { SERVER_VERSION } from "@/mcp/server";
 
 export const runtime = "nodejs";
@@ -65,7 +66,7 @@ export async function GET() {
       searchPerMinute: RATE_LIMITS.searchPerMinute,
       anonymousUploadsPerHour: APP_CONFIG.anonUploadPerHour,
       anonymousReviewsPerHour: APP_CONFIG.anonReviewPerHour,
-      maxUploadBytes: 500 * 1024 * 1024,
+      maxUploadBytes: MAX_UPLOAD_BYTES > 0 ? MAX_UPLOAD_BYTES : null,
     },
     media: {
       images: ["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp"],
