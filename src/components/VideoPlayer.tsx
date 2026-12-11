@@ -25,10 +25,14 @@ import { Download, ExternalLink, FileWarning } from "lucide-react";
 export interface VideoPlayerProps {
   src: string;
   /**
-   * URL versi web (H.264). Dipakai otomatis sekali bila `src` gagal diputar,
-   * mis. berkas HEVC. Server men-transcode lalu mengalihkan ke hasilnya.
+   * URL versi web (H.264/MP4). Cadangan bila HLS tidak tersedia/gagal.
    */
   webVersionSrc?: string;
+  /**
+   * URL playlist HLS multi-kualitas (master.m3u8). Bila ada, player memakai
+   * HLS seperti YouTube: kualitas menyesuaikan perangkat & jaringan.
+   */
+  hlsSrc?: string;
   poster?: string | null;
   /** Class untuk elemen <video> (ukuran/rounded, dsb). */
   videoClassName?: string;
@@ -69,6 +73,7 @@ function errorMessage(code: number): string {
 export default function VideoPlayer({
   src,
   webVersionSrc,
+  hlsSrc,
   poster,
   videoClassName,
   fallbackClassName,
@@ -85,11 +90,14 @@ export default function VideoPlayer({
   // Sumber utama = versi web (H.264) bila tersedia. Server yang menjamin
   // kompatibilitas, jadi hasilnya sama di semua perangkat tanpa bergantung
   // pada deteksi codec di browser.
-  const [preferWeb, setPreferWeb] = useState(Boolean(webVersionSrc));
+  const [stage, setStage] = useState<"hls" | "mp4" | "original">(
+    hlsSrc ? "hls" : webVersionSrc ? "mp4" : "original"
+  );
   const innerRef = useRef<HTMLVideoElement | null>(null);
   const attempts = useRef(0);
   const [slowLoad, setSlowLoad] = useState(false);
-  const currentSrc = preferWeb && webVersionSrc ? webVersionSrc : src;
+  const currentSrc =
+    stage === "mp4" && webVersionSrc ? webVersionSrc : stage === "original" || !webVersionSrc ? src : undefined;
 
   /** Ringkasan keadaan teknis saat gagal — untuk dilaporkan ke admin. */
   const describe = useCallback((el: HTMLVideoElement | null) => {
@@ -125,17 +133,57 @@ export default function VideoPlayer({
     (code: number) => {
       // Satu kali percobaan cadangan: kalau versi web gagal, coba berkas asli
       // (dan sebaliknya). Setelah keduanya gagal, tampilkan panel fallback.
-      if (webVersionSrc && attempts.current === 0) {
+      if (stage === "hls" && attempts.current === 0) {
         attempts.current = 1;
-        setPreferWeb((prev) => !prev);
+        setStage(webVersionSrc ? "mp4" : "original");
+        return;
+      }
+      if (stage === "mp4" && webVersionSrc) {
+        setStage("original");
         return;
       }
       setErrorCode((prev) => prev ?? code);
       setDiag((prev) => prev ?? describe(innerRef.current));
       onUnsupportedChange?.(true);
     },
-    [describe, onUnsupportedChange, webVersionSrc]
+    [describe, onUnsupportedChange, stage, webVersionSrc]
   );
+
+  // Lampirkan HLS (multi-kualitas) bila stage = "hls".
+  useEffect(() => {
+    if (stage !== "hls" || !hlsSrc) return;
+    const el = innerRef.current;
+    if (!el) return;
+
+    let cancelled = false;
+    let instance: { destroy: () => void } | null = null;
+
+    void (async () => {
+      const mod = await import("hls.js");
+      const Hls = mod.default;
+      if (cancelled) return;
+
+      if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true });
+        instance = hls;
+        hls.on(Hls.Events.ERROR, (_event: unknown, data: { fatal?: boolean }) => {
+          if (data?.fatal) fail(5);
+        });
+        hls.loadSource(hlsSrc);
+        hls.attachMedia(el);
+      } else if (el.canPlayType("application/vnd.apple.mpegurl")) {
+        // Safari/iOS: HLS diputar native.
+        el.src = hlsSrc;
+      } else {
+        fail(5);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      instance?.destroy();
+    };
+  }, [stage, hlsSrc, fail]);
 
   // Notifikasi hanya muncul bila pemuatan memang lambat (mis. transcode
   // pertama kali di server), bukan sebagai banner permanen.

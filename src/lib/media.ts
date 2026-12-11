@@ -50,6 +50,10 @@ export function lookupMime(fileName: string): string {
     avi: "video/x-msvideo",
     m4v: "video/x-m4v",
     ogv: "video/ogg",
+    m3u8: "application/vnd.apple.mpegurl",
+    m3u: "application/vnd.apple.mpegurl",
+    ts: "video/mp2t",
+    vtt: "text/vtt",
   };
   return table[ext] ?? "application/octet-stream";
 }
