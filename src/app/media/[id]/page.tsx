@@ -73,6 +73,7 @@ export default async function MediaPage({ params }: MediaPageProps) {
             {media.mediaType === "VIDEO" ? (
               <VideoPlayer
                 src={fileUrl}
+                webVersionSrc={`/api/v1/media/${media.id}/web-version`}
                 poster={media.thumbnailPath ? `/api/files/${media.thumbnailPath}` : null}
                 videoClassName="max-h-[70vh] w-full"
                 fileName={media.originalFileName ?? undefined}

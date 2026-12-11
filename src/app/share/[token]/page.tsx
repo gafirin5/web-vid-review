@@ -85,6 +85,7 @@ export default async function SharePage({ params }: SharePageProps) {
               {share.media.mediaType === "VIDEO" ? (
                 <VideoPlayer
                   src={`/api/files/${share.media.storagePath}`}
+                  webVersionSrc={`/api/v1/media/${share.media.id}/web-version`}
                   poster={share.media.thumbnailPath ? `/api/files/${share.media.thumbnailPath}` : null}
                   videoClassName="max-h-[70vh] w-full"
                   fileName={share.media.originalFileName ?? undefined}

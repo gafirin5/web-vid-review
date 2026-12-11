@@ -24,6 +24,11 @@ import { Download, ExternalLink, FileWarning } from "lucide-react";
  */
 export interface VideoPlayerProps {
   src: string;
+  /**
+   * URL versi web (H.264). Dipakai otomatis sekali bila `src` gagal diputar,
+   * mis. berkas HEVC. Server men-transcode lalu mengalihkan ke hasilnya.
+   */
+  webVersionSrc?: string;
   poster?: string | null;
   /** Class untuk elemen <video> (ukuran/rounded, dsb). */
   videoClassName?: string;
@@ -63,6 +68,7 @@ function errorMessage(code: number): string {
 
 export default function VideoPlayer({
   src,
+  webVersionSrc,
   poster,
   videoClassName,
   fallbackClassName,
@@ -76,7 +82,10 @@ export default function VideoPlayer({
 }: VideoPlayerProps) {
   const [errorCode, setErrorCode] = useState<number | null>(null);
   const [diag, setDiag] = useState<string | null>(null);
+  const [usingWebVersion, setUsingWebVersion] = useState(false);
   const innerRef = useRef<HTMLVideoElement | null>(null);
+  const autoSwitched = useRef(false);
+  const currentSrc = usingWebVersion && webVersionSrc ? webVersionSrc : src;
 
   /** Ringkasan keadaan teknis saat gagal — untuk dilaporkan ke admin. */
   const describe = useCallback((el: HTMLVideoElement | null) => {
@@ -110,11 +119,18 @@ export default function VideoPlayer({
 
   const fail = useCallback(
     (code: number) => {
+      // Percobaan pertama gagal → coba sekali versi web (H.264). Server
+      // men-transcode bila perlu, lalu mengalihkan ke berkas hasilnya.
+      if (webVersionSrc && !autoSwitched.current) {
+        autoSwitched.current = true;
+        setUsingWebVersion(true);
+        return;
+      }
       setErrorCode((prev) => prev ?? code);
       setDiag((prev) => prev ?? describe(innerRef.current));
       onUnsupportedChange?.(true);
     },
-    [describe, onUnsupportedChange]
+    [describe, onUnsupportedChange, webVersionSrc]
   );
 
   // Tangkap kegagalan yang sudah terjadi sebelum hidrasi (race paling umum
@@ -152,7 +168,7 @@ export default function VideoPlayer({
       clearInterval(timer);
       clearTimeout(stop);
     };
-  }, [fail, src]);
+  }, [fail, currentSrc]);
 
   const handleError = useCallback(
     (event: SyntheticEvent<HTMLVideoElement>) => {
@@ -260,7 +276,7 @@ export default function VideoPlayer({
         }
       }
     };
-  }, [fail, src]);
+  }, [fail, currentSrc]);
 
   if (errorCode !== null) {
     return (
@@ -324,19 +340,26 @@ export default function VideoPlayer({
   }
 
   return (
-    <video
-      ref={setElement}
-      controls={!compact}
-      preload="metadata"
-      className={videoClassName}
-      src={src}
-      poster={poster ?? undefined}
-      muted={muted}
-      playsInline={playsInline}
-      onTimeUpdate={onTimeUpdate}
-      onError={handleError}
-      onClick={handleGesture}
-      onPlay={handleGesture}
-    />
+    <>
+      <video
+        ref={setElement}
+        controls={!compact}
+        preload="metadata"
+        className={videoClassName}
+        src={currentSrc}
+        poster={poster ?? undefined}
+        muted={muted}
+        playsInline={playsInline}
+        onTimeUpdate={onTimeUpdate}
+        onError={handleError}
+        onClick={handleGesture}
+        onPlay={handleGesture}
+      />
+      {usingWebVersion && (
+        <p className="bg-zinc-900 px-3 py-2 text-center text-[11px] text-amber-300">
+          Menyiapkan versi yang kompatibel (H.264) — pemutaran pertama bisa memakan waktu.
+        </p>
+      )}
+    </>
   );
 }

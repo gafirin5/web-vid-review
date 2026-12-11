@@ -258,6 +258,7 @@ export default function CompareClient({
                   compact
                   videoRef={i === 0 ? videoARef : videoBRef}
                   src={`/api/files/${m.storagePath}`}
+                  webVersionSrc={`/api/v1/media/${m.id}/web-version`}
                   poster={m.thumbnailPath ? `/api/files/${m.thumbnailPath}` : null}
                   fileName={m.originalFileName ?? undefined}
                   videoClassName="w-full"
