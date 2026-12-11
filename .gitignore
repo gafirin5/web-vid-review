@@ -56,3 +56,7 @@ prisma/*.db
 /backups
 /dumps
 /rejected
+
+# Runtime lokal (bukan bagian kode)
+server.log
+server.pid
