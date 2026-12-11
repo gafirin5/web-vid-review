@@ -46,6 +46,9 @@ export interface VideoPlayerProps {
 }
 
 function errorMessage(code: number): string {
+  if (code === 5) {
+    return "Video berjalan tetapi gambar tidak muncul — decoder browser gagal menampilkan frame.";
+  }
   if (code === 3) {
     return "Browser gagal men-decode video ini — codec-nya tidak didukung (kemungkinan HEVC/H.265).";
   }
@@ -121,6 +124,83 @@ export default function VideoPlayer({
     },
     [fail]
   );
+
+  /**
+   * Penjaga "frame macet": sebagian decoder melaporkan sukses (tanpa error)
+   * tetapi tidak pernah menampilkan gambar — waktu berjalan, layar tetap
+   * poster/abu-abu. Deteksi: currentTime maju tapi tidak ada frame baru
+   * selama beberapa detik.
+   */
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+
+    let playing = false;
+    let lastFrameAt = Date.now();
+    let lastTime = -1;
+    let raf = 0;
+
+    const mark = () => {
+      lastFrameAt = Date.now();
+    };
+
+    const supportsRvfc = typeof el.requestVideoFrameCallback === "function";
+    const tick = () => {
+      mark();
+      if (supportsRvfc) raf = el.requestVideoFrameCallback(tick);
+    };
+    if (supportsRvfc) raf = el.requestVideoFrameCallback(tick);
+
+    const onPlay = () => {
+      playing = true;
+      lastFrameAt = Date.now();
+      lastTime = el.currentTime;
+    };
+    const onPause = () => {
+      playing = false;
+    };
+    const onSeeking = () => {
+      lastFrameAt = Date.now();
+    };
+
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    el.addEventListener("seeking", onSeeking);
+
+    const timer = setInterval(() => {
+      if (!playing) {
+        lastFrameAt = Date.now();
+        return;
+      }
+      // Jangan salah tuduh saat tab tidak terlihat (frame callback berhenti).
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        lastFrameAt = Date.now();
+        return;
+      }
+      const advanced = el.currentTime > lastTime + 0.2;
+      lastTime = el.currentTime;
+      // Masih buffering: waktu tidak maju, bukan frame macet.
+      if (!advanced) {
+        lastFrameAt = Date.now();
+        return;
+      }
+      if (Date.now() - lastFrameAt > 4000) fail(5);
+    }, 1000);
+
+    return () => {
+      clearInterval(timer);
+      el.removeEventListener("play", onPlay);
+      el.removeEventListener("pause", onPause);
+      el.removeEventListener("seeking", onSeeking);
+      if (supportsRvfc && el.cancelVideoFrameCallback) {
+        try {
+          el.cancelVideoFrameCallback(raf);
+        } catch {
+          /* noop */
+        }
+      }
+    };
+  }, [fail, src]);
 
   if (errorCode !== null) {
     return (
