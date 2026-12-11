@@ -46,6 +46,9 @@ export interface VideoPlayerProps {
 }
 
 function errorMessage(code: number): string {
+  if (code === 6) {
+    return "File ini tidak memiliki track video yang bisa dibaca browser ini. Kemungkinan codec-nya tidak dikenali (mis. MPEG-4 Part 2, AV1 versi lama, atau H.264 dengan profil tak lazim), padahal biasanya tersedia track audio — itu sebabnya player seolah berjalan tanpa gambar.";
+  }
   if (code === 5) {
     return "Video berjalan tetapi gambar tidak muncul — decoder browser gagal menampilkan frame.";
   }
@@ -116,6 +119,9 @@ export default function VideoPlayer({
 
   // Tangkap kegagalan yang sudah terjadi sebelum hidrasi (race paling umum
   // untuk HEVC: elemen video sudah errorCode 4 saat React baru terpasang).
+  // Sekaligus deteksi kasus paling licik: browser TIDAK melaporkan error,
+  // durasi terbaca, readyState penuh, tetapi videoWidth tetap 0 — artinya
+  // tidak ada track video yang berhasil diurai (codec tak dikenali).
   useEffect(() => {
     const el = innerRef.current;
     if (!el) return;
@@ -124,6 +130,12 @@ export default function VideoPlayer({
       const error = el.error;
       if (error) {
         fail(error.code || 4);
+        return true;
+      }
+      const metadataReady = el.readyState >= 1;
+      const hasDuration = Number.isFinite(el.duration) && el.duration > 0;
+      if (metadataReady && hasDuration && el.videoWidth === 0) {
+        fail(6);
         return true;
       }
       return false;
