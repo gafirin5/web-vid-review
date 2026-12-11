@@ -72,7 +72,30 @@ export default function VideoPlayer({
   fileName,
 }: VideoPlayerProps) {
   const [errorCode, setErrorCode] = useState<number | null>(null);
+  const [diag, setDiag] = useState<string | null>(null);
   const innerRef = useRef<HTMLVideoElement | null>(null);
+
+  /** Ringkasan keadaan teknis saat gagal — untuk dilaporkan ke admin. */
+  const describe = useCallback((el: HTMLVideoElement | null) => {
+    if (!el) return "elemen video tidak ada";
+    const probe = document.createElement("video");
+    const canAvc = probe.canPlayType('video/mp4; codecs="avc1.42E01E"') || "(kosong)";
+    const canHevc =
+      probe.canPlayType('video/mp4; codecs="hvc1"') ||
+      probe.canPlayType('video/mp4; codecs="hev1"') ||
+      "(kosong)";
+    return [
+      `error=${el.error?.code ?? "-"}${el.error?.message ? ` (${el.error.message})` : ""}`,
+      `readyState=${el.readyState}`,
+      `networkState=${el.networkState}`,
+      `videoWidth=${el.videoWidth}`,
+      `duration=${Number.isFinite(el.duration) ? el.duration.toFixed(1) : "-"}`,
+      `canPlayType(avc1)=${canAvc}`,
+      `canPlayType(hevc)=${canHevc}`,
+      `jenis=${el.currentSrc.startsWith(location.origin) ? "same-origin" : "remote"}`,
+      `ua=${navigator.userAgent.slice(0, 120)}`,
+    ].join(" · ");
+  }, []);
 
   const setElement = useCallback(
     (el: HTMLVideoElement | null) => {
@@ -85,9 +108,10 @@ export default function VideoPlayer({
   const fail = useCallback(
     (code: number) => {
       setErrorCode((prev) => prev ?? code);
+      setDiag((prev) => prev ?? describe(innerRef.current));
       onUnsupportedChange?.(true);
     },
-    [onUnsupportedChange]
+    [describe, onUnsupportedChange]
   );
 
   // Tangkap kegagalan yang sudah terjadi sebelum hidrasi (race paling umum
@@ -124,6 +148,30 @@ export default function VideoPlayer({
     },
     [fail]
   );
+
+  /**
+   * Kasus "diklik play tapi tidak terjadi apa-apa": sebagian browser tidak
+   * memicu `error` maupun memutar frame. Setelah gestur pengguna, tunggu
+   * beberapa detik lalu nilai: sudah main tapi tidak ada kemajuan/frame?
+   */
+  const gestureTimer = useRef<number>(-1);
+  useEffect(() => () => window.clearTimeout(gestureTimer.current), []);
+
+  const handleGesture = useCallback(() => {
+    window.clearTimeout(gestureTimer.current);
+    gestureTimer.current = window.setTimeout(() => {
+      const el = innerRef.current;
+      if (!el) return;
+      if (el.error) {
+        fail(el.error.code || 4);
+        return;
+      }
+      const playing = !el.paused;
+      const noProgress = el.currentTime < 0.15 && el.readyState < 3;
+      const noFrames = el.videoWidth === 0;
+      if (playing && (noProgress || noFrames)) fail(5);
+    }, 8000);
+  }, [fail]);
 
   /**
    * Penjaga "frame macet": sebagian decoder melaporkan sukses (tanpa error)
@@ -249,6 +297,16 @@ export default function VideoPlayer({
             Safari (macOS/iOS) atau VLC biasanya bisa memutar HEVC.
           </p>
         )}
+        {diag && (
+          <details className="mt-1 w-full max-w-xl text-left">
+            <summary className="cursor-pointer text-center text-[11px] text-zinc-500">
+              Detail teknis (untuk laporan)
+            </summary>
+            <pre className="mt-2 w-full select-all overflow-x-auto rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-[10px] leading-relaxed text-zinc-400">
+              {diag}
+            </pre>
+          </details>
+        )}
       </div>
     );
   }
@@ -265,6 +323,8 @@ export default function VideoPlayer({
       playsInline={playsInline}
       onTimeUpdate={onTimeUpdate}
       onError={handleError}
+      onClick={handleGesture}
+      onPlay={handleGesture}
     />
   );
 }
