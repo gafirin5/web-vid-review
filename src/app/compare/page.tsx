@@ -45,6 +45,8 @@ export default async function ComparePage({ searchParams }: ComparePageProps) {
           title: m.title,
           mediaType: m.mediaType,
           storagePath: m.storagePath,
+          thumbnailPath: m.thumbnailPath,
+          originalFileName: m.originalFileName,
           prompt: m.prompt,
           agentName: m.agent?.name ?? null,
         }

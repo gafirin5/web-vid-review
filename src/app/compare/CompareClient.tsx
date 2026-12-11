@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { GitCompareArrows, Pause, Play, RotateCcw, Trophy } from "lucide-react";
+import VideoPlayer from "@/components/VideoPlayer";
 
 export interface CompareMedia {
   id: string;
   title: string;
   mediaType: string;
   storagePath: string;
+  thumbnailPath: string | null;
+  originalFileName: string | null;
   prompt: string | null;
   agentName: string | null;
 }
@@ -34,6 +37,10 @@ export default function CompareClient({
   const videoARef = useRef<HTMLVideoElement>(null);
   const videoBRef = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  // Codec tidak didukung di salah satu sisi → playback sinkron dinonaktifkan.
+  const [unsupportedA, setUnsupportedA] = useState(false);
+  const [unsupportedB, setUnsupportedB] = useState(false);
+  const codecBlocked = unsupportedA || unsupportedB;
   // Image slider state
   const [splitPos, setSplitPos] = useState(50);
   const draggingRef = useRef(false);
@@ -247,13 +254,17 @@ export default function CompareClient({
           <div className="grid gap-3 sm:grid-cols-2">
             {[mediaA, mediaB].map((m, i) => (
               <div key={m.id} className="relative overflow-hidden rounded-xl border border-zinc-800 bg-black">
-                <video
-                  ref={i === 0 ? videoARef : videoBRef}
+                <VideoPlayer
+                  compact
+                  videoRef={i === 0 ? videoARef : videoBRef}
                   src={`/api/files/${m.storagePath}`}
-                  className="w-full"
+                  poster={m.thumbnailPath ? `/api/files/${m.thumbnailPath}` : null}
+                  fileName={m.originalFileName ?? undefined}
+                  videoClassName="w-full"
                   muted
                   playsInline
                   onTimeUpdate={i === 0 ? onVideoTimeUpdate : undefined}
+                  onUnsupportedChange={i === 0 ? setUnsupportedA : setUnsupportedB}
                 />
                 <span
                   className={`absolute left-3 top-3 rounded px-2 py-0.5 text-xs font-bold ${
@@ -265,20 +276,31 @@ export default function CompareClient({
               </div>
             ))}
           </div>
-          <div className="mt-3 flex items-center justify-center gap-3">
-            <button
-              onClick={togglePlay}
-              className="flex items-center gap-2 rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-500"
-            >
-              {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
-              {playing ? "Jeda Keduanya" : "Putar Sinkron"}
-            </button>
-            <button
-              onClick={restart}
-              className="flex items-center gap-2 rounded-lg bg-zinc-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-600"
-            >
-              <RotateCcw className="size-4" /> Ulang dari Awal
-            </button>
+          <div className="mt-3 flex flex-col items-center justify-center gap-3">
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={togglePlay}
+                disabled={codecBlocked}
+                title={codecBlocked ? "Salah satu video memakai codec yang tidak didukung browser ini" : undefined}
+                className="flex items-center gap-2 rounded-lg bg-violet-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-500 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400 disabled:hover:bg-zinc-700"
+              >
+                {playing ? <Pause className="size-4" /> : <Play className="size-4" />}
+                {playing ? "Jeda Keduanya" : "Putar Sinkron"}
+              </button>
+              <button
+                onClick={restart}
+                disabled={codecBlocked}
+                className="flex items-center gap-2 rounded-lg bg-zinc-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-zinc-600 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500 disabled:hover:bg-zinc-800"
+              >
+                <RotateCcw className="size-4" /> Ulang dari Awal
+              </button>
+            </div>
+            {codecBlocked && (
+              <p className="text-center text-xs text-amber-400">
+                Playback sinkron dinonaktifkan karena salah satu video tidak bisa di-decode
+                browser ini. Unduh file-nya atau buka di Safari/VLC.
+              </p>
+            )}
           </div>
         </div>
       )}

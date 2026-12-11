@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { db } from "@/db/client";
 import { formatBytes, formatDuration } from "@/lib/http";
+import VideoPlayer from "@/components/VideoPlayer";
 import ReviewForm from "./ReviewForm";
 
 export const dynamic = "force-dynamic";
@@ -70,11 +71,11 @@ export default async function MediaPage({ params }: MediaPageProps) {
         <div className="lg:col-span-3">
           <div className="overflow-hidden rounded-xl border border-zinc-800 bg-black">
             {media.mediaType === "VIDEO" ? (
-              <video
-                controls
-                preload="metadata"
-                className="max-h-[70vh] w-full"
+              <VideoPlayer
                 src={fileUrl}
+                poster={media.thumbnailPath ? `/api/files/${media.thumbnailPath}` : null}
+                videoClassName="max-h-[70vh] w-full"
+                fileName={media.originalFileName ?? undefined}
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element

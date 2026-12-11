@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Clock, Film, ImageIcon, ShieldOff } from "lucide-react";
 import { db } from "@/db/client";
 import { formatBytes, formatDuration } from "@/lib/http";
+import VideoPlayer from "@/components/VideoPlayer";
 
 export const dynamic = "force-dynamic";
 
@@ -82,7 +83,12 @@ export default async function SharePage({ params }: SharePageProps) {
           <div className="lg:col-span-2">
             <div className="overflow-hidden rounded-xl border border-zinc-800 bg-black">
               {share.media.mediaType === "VIDEO" ? (
-                <video controls preload="metadata" className="max-h-[70vh] w-full" src={`/api/files/${share.media.storagePath}`} />
+                <VideoPlayer
+                  src={`/api/files/${share.media.storagePath}`}
+                  poster={share.media.thumbnailPath ? `/api/files/${share.media.thumbnailPath}` : null}
+                  videoClassName="max-h-[70vh] w-full"
+                  fileName={share.media.originalFileName ?? undefined}
+                />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={`/api/files/${share.media.storagePath}`} alt={share.media.title} className="max-h-[70vh] w-full object-contain" />

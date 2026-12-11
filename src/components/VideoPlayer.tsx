@@ -1,0 +1,190 @@
+"use client";
+
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
+import { Download, ExternalLink, FileWarning } from "lucide-react";
+
+/**
+ * Player video dengan fallback bila browser tidak bisa men-decode codec
+ * (paling sering HEVC/H.265 di Chrome/Firefox). `canPlayType()` saja tidak
+ * cukup karena beberapa platform menjawab "maybe" lalu tetap gagal decode.
+ *
+ * Dua jalur deteksi, karena `onError` saja tidak memadai:
+ *  1. `onError` untuk kegagalan yang terjadi setelah React terpasang.
+ *  2. Pemeriksaan langsung pada elemen setelah mount, sebab video mulai
+ *     dimuat saat SSR dan kegagalan codec sering terjadi SEBELUM hidrasi
+ *     selesai — pada kasus itu event `error` sudah lewat dan handler belum ada.
+ */
+export interface VideoPlayerProps {
+  src: string;
+  poster?: string | null;
+  /** Class untuk elemen <video> (ukuran/rounded, dsb). */
+  videoClassName?: string;
+  /** Class untuk panel fallback. */
+  fallbackClassName?: string;
+  muted?: boolean;
+  playsInline?: boolean;
+  /**
+   * Ref ke elemen <video>. Dipakai halaman A/B yang butuh sinkronisasi
+   * lewat dua elemen video sekaligus.
+   */
+  videoRef?: RefObject<HTMLVideoElement | null>;
+  onTimeUpdate?: ComponentProps<"video">["onTimeUpdate"];
+  /** Dipanggil saat player gagal memutar (true) atau pulih (false). */
+  onUnsupportedChange?: (unsupported: boolean) => void;
+  /** Tampilan ringkas untuk grid A/B. */
+  compact?: boolean;
+  /** Nama file untuk atribut download. */
+  fileName?: string;
+}
+
+function errorMessage(code: number): string {
+  if (code === 3) {
+    return "Browser gagal men-decode video ini — codec-nya tidak didukung (kemungkinan HEVC/H.265).";
+  }
+  if (code === 4) {
+    return "Browser tidak mendukung format atau codec video ini (kemungkinan HEVC/H.265).";
+  }
+  return "Video ini tidak bisa diputar di browser ini (kemungkinan codec HEVC/H.265).";
+}
+
+export default function VideoPlayer({
+  src,
+  poster,
+  videoClassName,
+  fallbackClassName,
+  muted,
+  playsInline,
+  videoRef,
+  onTimeUpdate,
+  onUnsupportedChange,
+  compact = false,
+  fileName,
+}: VideoPlayerProps) {
+  const [errorCode, setErrorCode] = useState<number | null>(null);
+  const innerRef = useRef<HTMLVideoElement | null>(null);
+
+  const setElement = useCallback(
+    (el: HTMLVideoElement | null) => {
+      innerRef.current = el;
+      if (videoRef) videoRef.current = el;
+    },
+    [videoRef]
+  );
+
+  const fail = useCallback(
+    (code: number) => {
+      setErrorCode((prev) => prev ?? code);
+      onUnsupportedChange?.(true);
+    },
+    [onUnsupportedChange]
+  );
+
+  // Tangkap kegagalan yang sudah terjadi sebelum hidrasi (race paling umum
+  // untuk HEVC: elemen video sudah errorCode 4 saat React baru terpasang).
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+
+    const check = () => {
+      const error = el.error;
+      if (error) {
+        fail(error.code || 4);
+        return true;
+      }
+      return false;
+    };
+
+    if (check()) return;
+
+    const timer = setInterval(() => {
+      if (check()) clearInterval(timer);
+    }, 250);
+    const stop = setTimeout(() => clearInterval(timer), 10_000);
+
+    return () => {
+      clearInterval(timer);
+      clearTimeout(stop);
+    };
+  }, [fail, src]);
+
+  const handleError = useCallback(
+    (event: SyntheticEvent<HTMLVideoElement>) => {
+      fail(event.currentTarget.error?.code ?? 4);
+    },
+    [fail]
+  );
+
+  if (errorCode !== null) {
+    return (
+      <div
+        className={
+          fallbackClassName ??
+          "flex flex-col items-center justify-center gap-3 bg-zinc-950 p-6 text-center"
+        }
+      >
+        {poster ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={poster}
+            alt=""
+            className={
+              compact
+                ? "max-h-[45vh] w-full object-contain opacity-60"
+                : "max-h-[50vh] w-full object-contain opacity-60"
+            }
+          />
+        ) : (
+          <FileWarning className={compact ? "size-6 text-amber-400" : "size-9 text-amber-400"} />
+        )}
+        <p className={compact ? "text-xs text-zinc-400" : "max-w-md text-sm text-zinc-400"}>
+          {errorMessage(errorCode)}
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <a
+            href={src}
+            download={fileName}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-violet-500"
+          >
+            <Download className="size-3.5" /> Unduh video
+          </a>
+          <a
+            href={src}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800"
+          >
+            <ExternalLink className="size-3.5" /> Buka di tab baru
+          </a>
+        </div>
+        {!compact && (
+          <p className="text-xs text-zinc-600">
+            Safari (macOS/iOS) atau VLC biasanya bisa memutar HEVC.
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <video
+      ref={setElement}
+      controls={!compact}
+      preload="metadata"
+      className={videoClassName}
+      src={src}
+      poster={poster ?? undefined}
+      muted={muted}
+      playsInline={playsInline}
+      onTimeUpdate={onTimeUpdate}
+      onError={handleError}
+    />
+  );
+}
