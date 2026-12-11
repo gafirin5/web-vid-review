@@ -21,7 +21,7 @@ export async function GET(
 ) {
   const { id } = await ctx.params;
 
-  const limited = limitByIp(request, "web-version", 6, 10 * 60_000);
+  const limited = limitByIp(request, "web-version", 120, 10 * 60_000);
   if (!limited.ok) {
     return jsonError(
       `Terlalu banyak permintaan konversi — coba lagi dalam ${limited.retryAfterSeconds} detik`,

@@ -82,10 +82,14 @@ export default function VideoPlayer({
 }: VideoPlayerProps) {
   const [errorCode, setErrorCode] = useState<number | null>(null);
   const [diag, setDiag] = useState<string | null>(null);
-  const [usingWebVersion, setUsingWebVersion] = useState(false);
+  // Sumber utama = versi web (H.264) bila tersedia. Server yang menjamin
+  // kompatibilitas, jadi hasilnya sama di semua perangkat tanpa bergantung
+  // pada deteksi codec di browser.
+  const [preferWeb, setPreferWeb] = useState(Boolean(webVersionSrc));
   const innerRef = useRef<HTMLVideoElement | null>(null);
-  const autoSwitched = useRef(false);
-  const currentSrc = usingWebVersion && webVersionSrc ? webVersionSrc : src;
+  const attempts = useRef(0);
+  const [slowLoad, setSlowLoad] = useState(false);
+  const currentSrc = preferWeb && webVersionSrc ? webVersionSrc : src;
 
   /** Ringkasan keadaan teknis saat gagal — untuk dilaporkan ke admin. */
   const describe = useCallback((el: HTMLVideoElement | null) => {
@@ -119,11 +123,11 @@ export default function VideoPlayer({
 
   const fail = useCallback(
     (code: number) => {
-      // Percobaan pertama gagal → coba sekali versi web (H.264). Server
-      // men-transcode bila perlu, lalu mengalihkan ke berkas hasilnya.
-      if (webVersionSrc && !autoSwitched.current) {
-        autoSwitched.current = true;
-        setUsingWebVersion(true);
+      // Satu kali percobaan cadangan: kalau versi web gagal, coba berkas asli
+      // (dan sebaliknya). Setelah keduanya gagal, tampilkan panel fallback.
+      if (webVersionSrc && attempts.current === 0) {
+        attempts.current = 1;
+        setPreferWeb((prev) => !prev);
         return;
       }
       setErrorCode((prev) => prev ?? code);
@@ -132,6 +136,25 @@ export default function VideoPlayer({
     },
     [describe, onUnsupportedChange, webVersionSrc]
   );
+
+  // Notifikasi hanya muncul bila pemuatan memang lambat (mis. transcode
+  // pertama kali di server), bukan sebagai banner permanen.
+  useEffect(() => {
+    const el = innerRef.current;
+    if (!el) return;
+    setSlowLoad(false);
+    const stop = setTimeout(() => {
+      if (el.readyState < 2) setSlowLoad(true);
+    }, 3000);
+    const clear = () => setSlowLoad(false);
+    el.addEventListener("loadeddata", clear);
+    el.addEventListener("canplay", clear);
+    return () => {
+      clearTimeout(stop);
+      el.removeEventListener("loadeddata", clear);
+      el.removeEventListener("canplay", clear);
+    };
+  }, [currentSrc]);
 
   // Tangkap kegagalan yang sudah terjadi sebelum hidrasi (race paling umum
   // untuk HEVC: elemen video sudah errorCode 4 saat React baru terpasang).
@@ -355,9 +378,9 @@ export default function VideoPlayer({
         onClick={handleGesture}
         onPlay={handleGesture}
       />
-      {usingWebVersion && (
+      {slowLoad && (
         <p className="bg-zinc-900 px-3 py-2 text-center text-[11px] text-amber-300">
-          Menyiapkan versi yang kompatibel (H.264) — pemutaran pertama bisa memakan waktu.
+          Menyiapkan versi kompatibel dari server — pemutaran pertama bisa memakan waktu.
         </p>
       )}
     </>
