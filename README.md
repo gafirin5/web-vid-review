@@ -96,6 +96,9 @@ Aturan transisi:
 * 📁 **Album & Share Links**: Buat koleksi dan bagikan via link publik read-only dengan opsi masa berlaku kedaluwarsa.
 * 💾 **Backup & Disaster Recovery**: Snapshot metadata ringan atau arsip ZIP penuh media dengan fitur pemulihan otomatis (rollback).
 * 🧹 **Retensi & Laporan Storage**: TTL per role, purge file dengan metadata tetap `ARCHIVED` (zero-delete), laporan disk di `/admin/storage`.
+* 🎥 **Pemutaran Universal (H.264 + HLS)**: Video HEVC yang tidak bisa diputar Chrome desktop otomatis disajikan sebagai H.264, plus HLS multi-kualitas (1080/720/480) seperti YouTube — lihat [Pemutaran Video di Semua Perangkat](#-pemutaran-video-di-semua-perangkat-transcode--hls).
+* 🔑 **Halaman API Keys**: `/admin/api-keys` — buat key cukup dengan nama, salin sekali, lalu cabut/aktifkan/regenerate kapan saja.
+* 📤 **Batas Upload Fleksibel**: `MAX_UPLOAD_BYTES` (default tanpa batas).
 * ☁️ **Siap Online**: Konfigurasi bawaan untuk Cloudflare Tunnel (HTTPS instan gratis) & Docker Compose.
 
 ---
@@ -120,6 +123,8 @@ npm install
 copy .env.example .env
 ```
 > ⚠️ **Penting**: Ubah `ADMIN_PASSWORD` di dalam file `.env` sebelum menjalankan di lingkungan terbuka.
+>
+> 📤 **Batas upload**: `MAX_UPLOAD_BYTES` (byte). Kosong atau `0` berarti tanpa batas, mis. `MAX_UPLOAD_BYTES=536870912` untuk 512 MB.
 
 ### 3. Migrasi Database & Jalankan
 
@@ -135,6 +140,8 @@ Buka peramban Anda di **http://localhost:3000**:
 * **Dump & Snapshot**: `http://localhost:3000/admin/dump`
 * **Penyimpanan & Retensi**: `http://localhost:3000/admin/storage`
 * **Karantina (Rejected)**: `http://localhost:3000/admin/rejected`
+* **API Keys**: `http://localhost:3000/admin/api-keys`
+* **Backup & Restore**: `http://localhost:3000/admin/backups`
 * **Dokumentasi Swagger API**: `http://localhost:3000/api/v1/docs`
   (jika sudah login admin, muncul toolbar untuk membuat/regenerate API key yang langsung ter-*Authorize* di Swagger)
 * **Panduan AI Agent**: [docs/AGENT_GUIDE.md](docs/AGENT_GUIDE.md)
@@ -284,6 +291,8 @@ Bagian ini menghubungkan **kalimat kebutuhan/spesifikasi** dengan **perilaku nya
 | `POST /api/v1/retention/policies` | Admin | Ubah TTL | `role`, `retentionDays` |
 | `POST /api/v1/retention/run` | Admin | Dry-run/purge | `?dry_run=true` atau `false` |
 | `POST /api/v1/media/:id/reviews` | key opsional | Review manusia/AI | `rating`, `comment`, `timestamp_seconds` |
+| `GET /api/v1/media/:id/web-version` | — | Versi MP4/H.264 siap putar (transcode on-demand, cache) | 302 → `/api/files/...` |
+| `GET /api/v1/media/:id/hls` | — | Playlist HLS multi-kualitas (1080/720/480) | 302 → `master.m3u8` |
 | `GET /api/v1/capabilities` | — | Auth mode, limit, tools MCP, fitur | — |
 | `GET /api/v1/openapi` | — | Spesifikasi OpenAPI 3.1 | — |
 
@@ -466,6 +475,60 @@ RCLONE_SYNC_TARGETS="backups,dumps,rejected"
 
 ---
 
+## 🎥 Pemutaran Video di Semua Perangkat (Transcode + HLS)
+
+Video hasil pipeline (mis. Douyin) sering memakai **HEVC/H.265**. Chrome dan Firefox di
+desktop tidak punya decoder HEVC — dan yang merepotkan, mereka **tidak melaporkan error**:
+`readyState=4`, durasi terbaca, tetapi `videoWidth=0`. Player tampak berjalan tanpa gambar.
+Di HP tetap bisa karena Safari mendukung HEVC di hardware.
+
+Server sekarang yang menjamin kompatibilitas, bukan browser:
+
+| Endpoint | Fungsi |
+|---|---|
+| `GET /api/v1/media/:id/web-version` | Versi MP4/**H.264**. Sumber sudah H.264 → dialihkan ke berkas asli; HEVC/lain → ditranscode sekali, hasil di-cache di `previews/` dan dicatat pada `previewPath`. |
+| `GET /api/v1/media/:id/hls` | Playlist **HLS multi-kualitas** (1080/720/480) di `hls/<id>/`, dibuat sekali per media. |
+
+Urutan yang dicoba player (`src/components/VideoPlayer.tsx`):
+**HLS** (hls.js; Safari pakai HLS native) → **MP4 H.264** → **berkas asli** → panel unduh.
+Karena HLS, kualitas menyesuaikan perangkat & jaringan seperti YouTube:
+
+```
+#EXT-X-STREAM-INF:BANDWIDTH=4030870,RESOLUTION=1920x1080  → v1080.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1961881,RESOLUTION=1280x720   → v720.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1103115,RESOLUTION=854x480    → v480.m3u8
+```
+
+Terukur: jaringan cepat memilih 1080p, dibatasi 1,5 Mbps otomatis turun ke 480p — keduanya
+berjalan tanpa panel fallback.
+
+Player juga mendeteksi kegagalan senyap (`videoWidth=0` tanpa error) dan frame macet, lalu
+menampilkan panel berisi tombol **Unduh video**, **Buka di tab baru**, serta **Detail teknis**
+(`error`, `readyState`, `networkState`, `videoWidth`, `canPlayType` avc1/HEVC, user-agent)
+supaya masalah di perangkat pengguna bisa dilaporkan dengan tepat.
+
+### Biaya & waktu
+
+| Proses | Waktu (video 22 detik, 1080p60) | Ukuran |
+|---|---|---|
+| Transcode H.264 (`previews/`) | ± 14 detik, sekali | 61 MB → 9,6 MB |
+| HLS 3 varian (`hls/<id>/`) | ± 20 detik, sekali | ± 19 MB |
+
+Permintaan berikutnya memakai cache (hitungan detik). Kalau pemuatan pertama lambat,
+player menampilkan keterangan "menyiapkan versi kompatibel dari server".
+
+### Perbaiki media lama sekaligus
+
+```bash
+node scripts/fix-codec.mjs           # dry-run: daftar video yang bukan H.264
+node scripts/fix-codec.mjs --apply   # transcode di tempat (berkas asli disimpan)
+```
+
+Saat `--apply`: berkas asli disalin ke `backups/original-codec/` (tidak dihapus), berkas
+utama diganti versi H.264 (maks 1080p, faststart), lalu `sizeBytes`/`fileHash` di database
+diperbarui. Berguna untuk instance yang masih memakai build lama — setelah file diganti,
+player lama pun langsung bisa memutarnya.
+
 ## 🌐 Akses Online lewat Cloudflare
 
 Ingin galeri dan MCP Anda bisa diakses dari HP atau AI agent remote di internet?
@@ -504,7 +567,7 @@ web-vid-review/
 │   │   ├── media/[id]/            # Player video, inspector & formulir review
 │   │   ├── compare/               # Antarmuka A/B Comparison (slider & sync video)
 │   │   ├── share/[token]/         # Halaman publik media/koleksi yang dibagikan
-│   │   ├── admin/                 # Panel admin: review, media, rejected, dump, storage
+│   │   ├── admin/                 # Panel admin: review, media, api-keys, rejected, dump, storage
 │   │   └── api/                   # REST /api/v1, OpenAPI, SSE, MCP /api/mcp
 │   ├── services/
 │   │   ├── bundles.ts             # createBundle/getBundle/setPublishRefs (idempoten)
@@ -513,6 +576,8 @@ web-vid-review/
 │   │   ├── dump.ts                # handoff: 1 baris SQL per CID + assets[]
 │   │   ├── remote-sync.ts         # salinan opsional via rclone (additive)
 │   │   ├── intelligence.ts        # heuristik auto-tag/NSFW (tanpa LLM)
+│   │   ├── transcode.ts           # HEVC/lain → H.264 (cache di previews/)
+│   │   ├── hls.ts                 # HLS multi-kualitas 1080/720/480 (cache di hls/)
 │   │   ├── backup.ts, media-ops.ts, metrics.ts, search.ts, votes.ts
 │   ├── lib/
 │   │   ├── ingestion.ts           # intake + CID-first dedup + MediaAudit
@@ -533,8 +598,11 @@ web-vid-review/
 │   ├── dump.ts                    # npm run dump [-- --files]
 │   ├── create-agent.mjs           # npm run agent:create -- "Nama Agent"
 │   ├── mcp-bridge.ts              # MCP stdio lokal
+│   ├── fix-codec.mjs              # perbaiki video non-H.264 (dry-run / --apply)
 │   └── backup.mjs, tunnel.mjs
-├── uploads/                       # Penyimpanan lokal berkas media asli & thumbnail
+├── uploads/                       # Media asli & thumbnail
+│   ├── previews/                  # Versi H.264 hasil transcode (dipakai /web-version)
+│   └── hls/<id>/                  # Playlist & segmen HLS multi-kualitas
 ├── rejected/                      # Karantina media ditolak (zero-delete, per kategori)
 ├── dumps/                         # Snapshot handoff ke nextgen_cosplay_pipeline
 ├── backups/                       # Arsip backup metadata/full

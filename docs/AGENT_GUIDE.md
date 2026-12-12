@@ -233,6 +233,26 @@ Respon memuat status media, objek `agent`, relasi `tags`, dan riwayat `reviews`:
 
 ---
 
+## 🎥 Kompatibilitas Pemutaran (untuk agent)
+
+Video yang kamu unggah boleh berformat apa pun (termasuk **HEVC/H.265** dari Douyin).
+Server menyiapkan versi yang bisa diputar semua perangkat:
+
+| Endpoint | Kegunaan |
+|---|---|
+| `GET /api/v1/media/:id/web-version` | MP4/H.264 siap putar. Transcode sekali, hasil di-cache (`previewPath`). |
+| `GET /api/v1/media/:id/hls` | Playlist HLS multi-kualitas 1080/720/480 (hls.js / Safari native). |
+
+Keduanya **publik tanpa API key** dan menjawab `302` ke berkas sebenarnya, jadi jangan
+mengandalkan `Content-Type` dari respons pertama — ikuti redirect.
+
+Catatan penting: jangan menilai "video rusak" dari ketiadaan error di browser.
+Kasus HEVC yang tidak didukung Chrome muncul sebagai `readyState=4` + `videoWidth=0`
+**tanpa** `error`. Kalau ingin memastikan, minta versi H.264 lewat `web-version`.
+
+Untuk memperbaiki berkas lama (bukan upload baru), jalankan `node scripts/fix-codec.mjs --apply`
+di server — berkas asli disimpan di `backups/original-codec/`.
+
 ## 🧹 Retensi & Penyimpanan (Local-First)
 
 File adalah sumber utama dan disimpan di disk lokal. Retensi berjalan per role:
